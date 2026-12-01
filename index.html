@@ -4,6 +4,7 @@
 <title>TriS Builders – Quotation Generator</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
 <style>
 :root{--bg:#f3f1ee;--panel:#fff;--tx:#1d1d1f;--mut:#6b6b70;--bd:#d9d6d1;--ac:#7a1f2b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171618;--panel:#232124;--tx:#eee;--mut:#a09da3;--bd:#3a373c;--ac:#c4505e}}
@@ -42,7 +43,7 @@ table.b{width:100%;border-collapse:collapse;margin-top:22px}table.b td,table.b t
 <h2>Items</h2><div id="items"></div>
 <button type="button" id="add">+ Add item</button>
 <div class="hint">In the scope box: start a line with <b>#</b> for a numbered heading, <b>-</b> for a bullet.</div>
-<button class="go" id="pdf">Download PDF</button>
+<div class="row" style="margin-top:14px"><button class="go" id="pdf" style="margin-top:0">Download PDF</button><button class="go" id="doc" style="margin-top:0;background:transparent;color:var(--ac)">Download Word</button></div>
 <div class="hint" id="msg"></div>
 </div>
 <div><div class="paper"><div id="sheet"></div></div></div>
@@ -115,8 +116,42 @@ pdf.setLineWidth(.26);pdf.setDrawColor(0);
 if(i&&inTab(a))pdf.line(14,12,196,12);
 if(i<cuts.length-2&&inTab(b))pdf.line(14,12+h/K,196,12+h/K)}
 host.remove();return pdf.output("blob")}
+function buildDoc(){
+const{Document,Paragraph,TextRun,Table,TableRow,TableCell,WidthType,BorderStyle,AlignmentType,LevelFormat,ImageRun,VerticalAlign}=window.docx;
+const nb={style:BorderStyle.NONE,size:0,color:"FFFFFF"},NO={top:nb,bottom:nb,left:nb,right:nb};
+const ln={style:BorderStyle.SINGLE,size:4,color:"000000"},BO={top:ln,bottom:ln,left:ln,right:ln};
+const BLUE="2F5496",tr=(t,o={})=>new TextRun({text:t,...o});
+const para=(t,o={},r={})=>new Paragraph({children:[tr(t,r)],spacing:{after:80},...o});
+const cell=(ch,w,o={})=>new TableCell({width:{size:w,type:WidthType.DXA},borders:BO,margins:{top:40,bottom:40,left:100,right:100},children:Array.isArray(ch)?ch:[para(ch,{spacing:{after:0}})],...o});
+const ncell=(ch,w,o={})=>cell(ch,w,{borders:NO,...o});
+const bul=t=>new Paragraph({children:[tr(t)],numbering:{reference:"bul",level:0},spacing:{after:60}});
+const u8=Uint8Array.from(atob(LOGO.split(",")[1]),c=>c.charCodeAt(0));
+const tbl=(w,rows)=>new Table({width:{size:w.reduce((a,b)=>a+b,0),type:WidthType.DXA},columnWidths:w,rows});
+const tot=items.reduce((s,i)=>s+(+i.price||0),0);
+const head=tbl([2000,2600,5038],[
+new TableRow({children:[ncell([new Paragraph({children:[new ImageRun({data:u8,type:"jpg",transformation:{width:100,height:100}})]})],2000,{rowSpan:6}),ncell("TRIS BUILDERS",7638,{columnSpan:2})]}),
+...CO.map(r=>new TableRow({children:[ncell(r[0],2600),ncell(r[1],5038)]}))]);
+const info=tbl([2000,7638],[["QUOTATION NO",$("no").value],["DATE",fdate($("date").value)],["ADDRESSED TO",$("to").value.toUpperCase()]].map(r=>new TableRow({children:[cell(r[0],2000),cell(r[1],7638)]})));
+function scopeP(t){const o=[];let n=0;for(let l of t.split("\n")){l=l.trim();if(!l)continue;
+if(l[0]=="#")o.push(para(`${++n}. ${l.slice(1).trim()}`,{spacing:{before:160,after:60},keepNext:true}));
+else if(l[0]=="-")o.push(bul(l.slice(1).trim()));else o.push(para(l))}return o}
+const W=[560,5878,1500,1700];
+const itemsT=tbl(W,[new TableRow({children:["NO.","DESCRIPTION OF WORK","UNIT","PRICE"].map((h,k)=>cell(h,W[k]))}),
+...items.map((i,k)=>new TableRow({children:[cell(String(k+1),W[0]),cell([para(i.title,{spacing:{after:60}},{bold:true}),...scopeP(i.scope)],W[1]),cell(i.unit,W[2]),cell(rm(i.price),W[3])]})),
+new TableRow({cantSplit:true,children:[cell("",W[0]),cell("TOTAL",W[1]),cell("",W[2]),cell(rm(tot),W[3])]})]);
+const tc=[para("TERMS & CONDITIONS",{spacing:{before:320,after:100},keepNext:true},{color:BLUE})];
+TC.forEach((t,k)=>{tc.push(para(`${k+1}. ${t[0]}`,{spacing:{before:200,after:60},keepNext:true},{color:BLUE}));t[1].forEach(x=>tc.push(bul(x)))});
+const ack=tbl([3200,6438],[new TableRow({cantSplit:true,children:[ncell("By accepting this quotation, the client acknowledges and agrees to the above terms and conditions.",9638,{columnSpan:2})]}),
+new TableRow({cantSplit:true,children:[ncell("Payment Method",3200),ncell("☐ Cash     ☐ Cheque     ☐ Bank Transfer",6438)]}),
+...BANK.map(r=>new TableRow({cantSplit:true,children:[ncell(r[0],3200),ncell(r[1],6438)]}))]);
+return new Document({styles:{default:{document:{run:{font:"Calibri",size:22}}}},
+numbering:{config:[{reference:"bul",levels:[{level:0,format:LevelFormat.BULLET,text:"•",alignment:AlignmentType.LEFT,style:{paragraph:{indent:{left:720,hanging:360}}}}]}]},
+sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:1134,right:1134,bottom:1134,left:1134}}},
+children:[head,para("",{spacing:{after:120}}),info,para("",{spacing:{after:200}}),itemsT,para("Please review the quotation and contact us if you need any clarification or further discussion.",{spacing:{before:300,after:80}}),...tc,para("",{spacing:{after:200}}),ack]}]})}
+function makeDocx(){return window.docx.Packer.toBlob(buildDoc())}
+
 async function deliver(b,n){const m=$("msg");
-const f=new File([b],n,{type:"application/pdf"});
+const f=new File([b],n,{type:b.type||"application/pdf"});
 if(/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[f]})){
 try{await navigator.share({files:[f],title:n});m.textContent="Done.";return}
 catch(e){if(e.name=="AbortError"){m.textContent="";return}
@@ -124,15 +159,16 @@ m.innerHTML='<button type="button" id="sv" style="margin-top:6px">Tap to save PD
 $("sv").onclick=async()=>{try{await navigator.share({files:[f],title:n})}catch(e){if(e.name!="AbortError")saveBlob(b,n)}};return}}
 saveBlob(b,n);m.textContent="Done."}
 function saveBlob(b,n){const u=URL.createObjectURL(b),a=document.createElement("a");a.href=u;a.download=n;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
-$("pdf").onclick=async()=>{const m=$("msg");m.textContent="";
+async function run(kind){const m=$("msg");m.textContent="";
 let dl=null;try{dl=await claude.use("downloads")}catch(e){}
 
-$("pdf").disabled=true;m.textContent="Generating…";
-try{const blob=await makePdf();
-const nm=("Quotation-"+$("no").value+"-"+$("to").value).replace(/[^\w-]+/g,"_")+".pdf";
+$("pdf").disabled=true;$("doc").disabled=true;m.textContent="Generating…";
+try{const blob=kind=="docx"?await makeDocx():await makePdf();
+const nm=("Quotation-"+$("no").value+"-"+$("to").value).replace(/[^\w-]+/g,"_")+(kind=="docx"?".docx":".pdf");
 if(dl){await dl.save({filename:nm,data:blob});m.textContent="Done."}else await deliver(blob,nm)}
-catch(e){m.textContent=e&&e.code=="declined"?"Save cancelled.":"Could not create the PDF."}
-$("pdf").disabled=false};
+catch(e){m.textContent=e&&e.code=="declined"?"Save cancelled.":"Could not create the file."}
+$("pdf").disabled=false;$("doc").disabled=false}
+$("pdf").onclick=()=>run("pdf");$("doc").onclick=()=>run("docx");
 $("date").value||($("date").value=new Date().toISOString().slice(0,10));
 build();
 </script></body></html>
